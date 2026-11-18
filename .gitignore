@@ -1,2 +1,4 @@
 .ipynb_checkpoints/
 data/
+db_config.py
+__pycache__/db_config.cpython-314.pyc
