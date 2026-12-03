@@ -1,52 +1,146 @@
+import json
 from fastapi import FastAPI
 from pydantic import BaseModel
 from catboost import CatBoostRegressor
 import pandas as pd
 
-app = FastAPI(title = "Car Price Predictor API")
+app = FastAPI(title="Car Price Predictor API")
+
 model = CatBoostRegressor()
 model.load_model("Ml_car_price_catboost.cbm")
+
+with open("categories.json", "r", encoding="utf-8") as f:
+    CATEGORIES = json.load(f)
+
+FUEL_MAP = {
+    "дизель": "Diesel",
+    "diesel": "Diesel",
+    "бензин": "Essence",
+    "petrol": "Essence",
+    "essence": "Essence",
+    "гибрид": "Hybride",
+    "hybrid": "Hybride",
+    "hybride": "Hybride",
+    "электро": "Electrique",
+    "electric": "Electrique",
+    "electrique": "Electrique",
+    "газ": "LPG",
+    "гбо": "LPG",
+    "lpg": "LPG",
+    "неизвестно": "--",
+    "--": "--",
+}
+
+TRANSMISSION_MAP = {
+    "механика": "Manuelle",
+    "мкпп": "Manuelle",
+    "мануал": "Manuelle",
+    "manual": "Manuelle",
+    "manuelle": "Manuelle",
+    "автомат": "Automatique",
+    "акпп": "Automatique",
+    "automatic": "Automatique",
+    "automatique": "Automatique",
+    "неизвестно": "--",
+    "--": "--",
+}
+
+FIRST_HAND_MAP = {
+    "да": "Oui",
+    "yes": "Oui",
+    "oui": "Oui",
+    "нет": "Non",
+    "no": "Non",
+    "non": "Non",
+    "неизвестно": "Unknown",
+    "unknown": "Unknown",
+}
+
+ORIGIN_MAP = {
+    "местная": "WW au Maroc",
+    "куплена в салоне": "WW au Maroc",
+    "бу": "WW au Maroc",
+    "растаможена": "Dédouanée",
+    "dédouanée": "Dédouanée",
+    "пригнана новая": "Importée neuve",
+    "importée neuve": "Importée neuve",
+    "не растаможена": "Pas encore dédouanée",
+    "pas encore dédouanée": "Pas encore dédouanée",
+    "неизвестно": "Unknown",
+    "unknown": "Unknown",
+}
+
+OPTION_MAP = {
+    "да": 1,
+    "есть": 1,
+    "yes": 1,
+    "true": 1,
+    "1": 1,
+    "нет": 0,
+    "нету": 0,
+    "no": 0,
+    "false": 0,
+    "0": 0,
+}
+
+
+def normalize(value: str, mapping: dict, default: str) -> str:
+    return mapping.get(value.strip().lower(), default)
+
+
+def normalize_option(value: str) -> int:
+    return OPTION_MAP.get(value.strip().lower(), 0)
+
+
+def volume_to_cv(engine_volume: float, fuel_type: str) -> float:
+    if fuel_type == "Diesel":
+        return float(max(4, round(engine_volume * 4.0)))
+    return float(max(5, round(engine_volume * 5.7)))
+
 
 class CarFeatures(BaseModel):
     brand: str
     model: str
-    origin: str
-    first_hand: str
-    fuel_type: str
-    transmission: str
-    score: float
-    mileage_num: float
-    doors_car: float
-    model_year_car: float
-    fiscal_power_enc: float
-    climatisation: int = 0
-    jantes_aluminium: int = 0
-    radar_de_recul: int = 0
-    regulateur_de_vitesse: int = 0
-    toit_ouvrant: int = 0
-    unknown: int = 0
+    origin: str = "растаможена"
+    first_hand: str = "нет"
+    fuel_type: str = "бензин"
+    transmission: str = "механика"
+    mileage: float
+    doors: float = 4
+    year: float
+    engine_volume: float
+    air_conditioning: str = "нет"
+    alloy_wheels: str = "нет"
+    parking_sensors: str = "нет"
+    cruise_control: str = "нет"
+    sunroof: str = "нет"
+    
+
 
 @app.post("/predict")
 def predict_price(car: CarFeatures):
+    fuel_clean = normalize(car.fuel_type, FUEL_MAP, "--")
+
     row = {
-        "brand": car.brand,
-        "model": car.model,
-        "origin": car.origin,
-        "first_hand": car.first_hand,
-        "fuel_type": car.fuel_type,
-        "transmission": car.transmission,
-        "score": car.score,
-        "mileage_num": car.mileage_num,
-        "doors_car": car.doors_car,
-        "model_year_car": car.model_year_car,
-        "fiscal_power_enc": car.fiscal_power_enc,
-        "Climatisation": car.climatisation,
-        "Jantes aluminium": car.jantes_aluminium,
-        "Radar de recul": car.radar_de_recul,
-        "Régulateur de vitesse": car.regulateur_de_vitesse,
-        "Toit ouvrant": car.toit_ouvrant,
-        "Unknown": car.unknown,
+        "brand": normalize(car.brand, CATEGORIES["brand"], "Unknown"),
+        "model": normalize(car.model, CATEGORIES["model"], car.model.strip()),
+        "origin": normalize(car.origin, ORIGIN_MAP, "Unknown"),
+        "first_hand": normalize(car.first_hand, FIRST_HAND_MAP, "Unknown"),
+        "fuel_type": fuel_clean,
+        "transmission": normalize(car.transmission, TRANSMISSION_MAP, "--"),
+        "score": 0.0,
+        "mileage_num": car.mileage,
+        "doors_car": car.doors,
+        "model_year_car": car.year,
+        "fiscal_power_enc": volume_to_cv(car.engine_volume, fuel_clean),
+        "Climatisation": normalize_option(car.air_conditioning),
+        "Jantes aluminium": normalize_option(car.alloy_wheels),
+        "Radar de recul": normalize_option(car.parking_sensors),
+        "Régulateur de vitesse": normalize_option(car.cruise_control),
+        "Toit ouvrant": normalize_option(car.sunroof),
+        "Unknown": 0,
     }
+
     input_df = pd.DataFrame([row])
     prediction = model.predict(input_df)[0]
     return {"predicted_price": round(float(prediction), 2)}
