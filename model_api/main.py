@@ -1,8 +1,9 @@
 import json
 from fastapi import FastAPI
-from pydantic import BaseModel
+from pydantic import BaseModel , field_validator
 from catboost import CatBoostRegressor
 import pandas as pd
+
 
 app = FastAPI(title="Car Price Predictor API")
 
@@ -114,7 +115,21 @@ class CarFeatures(BaseModel):
     parking_sensors: str = "нет"
     cruise_control: str = "нет"
     sunroof: str = "нет"
+
+
+@field_validator("engine_volume" , mode = "before")
+@classmethod
+def clean_engine_volume(cls , v):
+    if isinstance(v , str):
+        return v.replace("," , ".").replace(" " , "")
+    return v
     
+@field_validator("mileage" , mode = "before")
+@classmethod
+def clean_mileage(cls , v):
+    if isinstance(v , str):
+        return v.replace(" ", "").replace(",", "").replace(".", "")
+    return v
 
 
 @app.post("/predict")
@@ -143,4 +158,4 @@ def predict_price(car: CarFeatures):
 
     input_df = pd.DataFrame([row])
     prediction = model.predict(input_df)[0]
-    return {"predicted_price": round(float(prediction), 2)}
+    return {"predicted_price": int(round(prediction))}

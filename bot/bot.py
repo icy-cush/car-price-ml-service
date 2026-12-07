@@ -1,11 +1,13 @@
 import os
 import telebot
 from dotenv import load_dotenv
+import requests
 
 load_dotenv()
 
 TOKEN = os.getenv("TOKEN")
 bot = telebot.TeleBot(TOKEN)
+API_URL = os.getenv("API_URL")
 
 user_data = {}
 
@@ -32,17 +34,17 @@ def get_model(message):
     bot.register_next_step_handler(ytxt , get_year)
 
 def get_year(message):
-    user_data[message.chat.id]["year"] = float(message.text)
+    user_data[message.chat.id]["year"] = int(message.text)
     miltxt = bot.send_message(message.chat.id , "Введите пробег автомобиля")
     bot.register_next_step_handler(miltxt , get_mileage)
 
 def get_mileage(message):
-    user_data[message.chat.id]["mileage"] = float(message.text)
+    user_data[message.chat.id]["mileage"] = message.text
     evtxt = bot.send_message(message.chat.id , "Введите обьём двигателя")
     bot.register_next_step_handler(evtxt , get_engine_volume)
 
 def get_engine_volume(message):
-    user_data[message.chat.id]["engine_volume"] = float(message.text.replace("," , "."))
+    user_data[message.chat.id]["engine_volume"] = message.text
     ftxt = bot.send_message(message.chat.id , "Введите тип топлива авто(Бензин/Дизель т.д)")
     bot.register_next_step_handler(ftxt , get_fuel)
 
@@ -53,8 +55,12 @@ def get_fuel(message):
 
 def get_transmission(message):
     user_data[message.chat.id]["transmission"] = message.text
-    print(user_data[message.chat.id])
     bot.send_message(message.chat.id, "Все данные собраны!")
+    car_data = user_data[message.chat.id]
+    response = requests.post(API_URL , json = car_data)
+    price = response.json()["predicted_price"]
+    bot.send_message(message.chat.id , price)
+    
 
     
     
