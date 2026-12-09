@@ -10,6 +10,8 @@ TOKEN = os.getenv("TOKEN")
 bot = telebot.TeleBot(TOKEN)
 API_URL = os.getenv("API_URL")
 
+API_KEY = os.getenv("API_KEY")
+
 user_data = {}
 
 
@@ -244,7 +246,8 @@ def get_sunroof(message):
         return
     user_data[message.chat.id]["sunroof"] = message.text
     car_data = user_data[message.chat.id]
-    response = requests.post(API_URL, json=car_data)
+    headers = {"X-API-Key": API_KEY}
+    response = requests.post(API_URL, json=car_data , headers = headers)
 
     markup = ReplyKeyboardMarkup(resize_keyboard=True)
     new_iter_btn = KeyboardButton("Начать")

@@ -3,6 +3,14 @@ from fastapi import FastAPI
 from pydantic import BaseModel , field_validator
 from catboost import CatBoostRegressor
 import pandas as pd
+import os
+from fastapi import Header, HTTPException, Depends
+
+API_KEY = os.getenv("API_KEY")
+
+def vrfy_api_key(x_api_key: str = Header(...)):
+    if not API_KEY or x_api_key != API_KEY:
+        raise HTTPException(status_code=403, detail="Неверный API-ключ")
 
 
 app = FastAPI(title="Car Price Predictor API")
@@ -132,7 +140,7 @@ def clean_mileage(cls , v):
     return v
 
 
-@app.post("/predict")
+@app.post("/predict" , dependencies = [Depends(vrfy_api_key)])
 def predict_price(car: CarFeatures):
     fuel_clean = normalize(car.fuel_type, FUEL_MAP, "--")
 
